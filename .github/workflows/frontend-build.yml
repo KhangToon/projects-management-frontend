@@ -1,0 +1,70 @@
+name: Frontend Build & Deploy
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'client/src/**'
+      - 'client/package.json'
+      - 'frontend-build.yml'
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'client/src/**'
+      - 'client/package.json'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    strategy:
+      matrix:
+        node-version: [20.x]
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Use Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v3
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: 'npm'
+        cache-dependency-path: client/package-lock.json
+    
+    - name: Install dependencies
+      run: npm ci
+      working-directory: client
+    
+    - name: Lint
+      run: npm run lint
+      working-directory: client
+    
+    - name: Build
+      run: npm run build
+      working-directory: client
+      env:
+        VITE_API_URL: https://api.example.com
+    
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: dist
+        path: client/dist/
+
+  docker-build:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v2
+    
+    - name: Build Docker image
+      uses: docker/build-push-action@v4
+      with:
+        context: client
+        push: false
+        tags: projects-management-frontend:latest
